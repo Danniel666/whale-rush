@@ -1,5 +1,7 @@
 # 胖鲸破潮 · Whale Rush
 
+[在线游玩](https://danniel666.github.io/whale-rush/)　·　[下载单文件离线版](https://github.com/Danniel666/whale-rush/releases/latest/download/WhaleRush.html)　·　[下载源码](https://github.com/Danniel666/whale-rush/archive/refs/heads/main.zip)
+
 在月光下的港口躲过怪潮，收集晶体，搭配武器，撑到第 3 分钟迎战深海巨兽。击败它就能进入无尽模式。
 
 ![胖鲸破潮主菜单](assets/preview.png)
