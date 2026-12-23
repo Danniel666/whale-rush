@@ -209,7 +209,8 @@ function createTideRig(atlas) {
     };
   }
   const parts = atlas.map(prepare);
-  const drawHead = createHeadTurn(atlas, profiles);
+  const unit = 3;
+  const turnPose = createPoseTurn(unit);
   // 二阶阻尼弹簧。输入为玩家的世界方向，镜像转身时保留先前的速度。
   function spring() {
     return { q: 0, v: 0 };
@@ -436,10 +437,10 @@ function createTideRig(atlas) {
     joint(part.tuft, 0.068 * Math.sin(flow + 0.42) + v(6) * side * 0.145 + kick);
     a.restore();
     g.save();
-    // 保持头部轮廓不透明，只有裙摆与脚步在两个方向之间渐变。
-    if (weight < 1) {
+    // 头、肩和腰带同时转向，仅裙边和鞋保留短暂过渡。
+    if (weight < 1 || !leading) {
       a.save();
-      const fade = a.createLinearGradient(0, d.hips[1] - 16, 0, d.hips[1] + 20);
+      const fade = a.createLinearGradient(0, d.hips[1] + 1 / world, 0, d.hips[1] + 8 / world);
       fade.addColorStop(0, leading ? "transparent" : "black");
       fade.addColorStop(1, "rgba(0,0,0," + (1 - weight) + ")");
       a.globalCompositeOperation = "destination-out";
@@ -460,16 +461,16 @@ function createTideRig(atlas) {
   // 换原画时只混合身体，枪和两只手始终只绘制一次。
   const blend = document.createElement("canvas");
   blend.width = blend.height = 288;
-  const b = blend.getContext("2d");
-  b.setTransform(3, 0, 0, 3, 144, 144);
-  const mask = b.createLinearGradient(0, 4.4, 0, 8.6);
-  mask.addColorStop(0, "black");
-  mask.addColorStop(1, "transparent");
+  const b = blend.getContext("2d", { willReadFrequently: true });
+  b.setTransform(unit, 0, 0, unit, 144, 144);
   function paint(g, state, t, menu, phase, stride, hurt) {
     if (menu) return layer(g, { view: 1, side: 1, yaw: 0 }, 0, t, true, phase, stride, hurt);
-    const draw = (target, frame, weight, leading) =>
+    b.clearRect(-48, -48, 96, 96);
+    b.save();
+    // 头、衣领与肩线一起换向。仅腰部以下保留迈步和布料的跟随时间。
+    const draw = (frame, weight, upper) =>
       layer(
-        target,
+        b,
         state.orientation(frame, state.body),
         state.body,
         t,
@@ -478,22 +479,16 @@ function createTideRig(atlas) {
         stride,
         hurt,
         weight,
-        leading,
+        upper,
       );
-
-    b.clearRect(-48, -48, 96, 96);
-    b.save();
     const f = state.mix * state.mix * (3 - 2 * state.mix);
-    if (f < 1) draw(b, state.from, 1 - f, f < 0.5);
-    b.globalCompositeOperation = "lighter";
-    draw(b, state.frame, f, f >= 0.5);
-    b.globalCompositeOperation = "destination-out";
-    b.fillStyle = mask;
-    b.fillRect(-48, -48, 96, 60);
-    b.globalCompositeOperation = "lighter";
-    drawHead(b, state.head, 0.05 * Math.sin(t * 2.55 + 0.42) + joints[6].q * 0.1);
-
+    if (f < 1) {
+      draw(state.from, 1 - f, false);
+      b.globalCompositeOperation = "lighter";
+    }
+    draw(state.frame, f, true);
     b.restore();
+    turnPose(b, state);
     g.drawImage(blend, -48, -48, 96, 96);
   }
   return { paint, advance, reset };

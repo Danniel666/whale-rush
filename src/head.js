@@ -1,13 +1,8 @@
 "use strict";
-// 头部有独立的连续朝向。每一行对应同一高度上的轮廓、发箍、刘海和五官。
-// 相邻视角共享控制点；转到侧面时远眼逐渐收进侧脸轮廓。
-function createHeadTurn(atlas, profiles) {
-  const scale = 3,
-    w = 56 * scale,
-    h = 46 * scale,
-    top = -37,
-    steps = 16;
-  const views = [2, 1, 0, 3, 4, 3, 0, 1];
+// 头发、脸、肩膀和围裙都取自同一帧。网格按高度改变转角，颈部连续过渡到肩膀。
+// 各行依次沿发梢、发箍、刘海、眼睛、嘴和衣领标出控制点。
+function createPoseTurn(scale) {
+  const step = Math.PI / 4;
   const rows = [-29, -21, -11, -3, 2, 6];
   const marks = [
     [
@@ -93,25 +88,7 @@ function createHeadTurn(atlas, profiles) {
   ];
   const mix = (a, b, t) => a + (b - a) * t;
   const clamp = (t) => Math.max(0, Math.min(1, t));
-  const cache = [];
-  const sources = views.map((view, i) => {
-    const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
-    const g = canvas.getContext("2d"),
-      frame = atlas[view],
-      shape = profiles[view];
-    const sx = shape.target / shape.width;
-    const dir = i > 4 ? -1 : 1,
-      shift = Math.sin((i * Math.PI) / 4) * dir * 0.42 - shape.center * sx;
-    g.translate(w / 2, -top * scale);
-    g.scale(scale * dir, scale);
-    g.transform(sx, 0, (-shift * 0.38) / 28.6, 0.95, shift * 0.79, 0.65);
-    g.imageSmoothingQuality = "high";
-    g.drawImage(frame.pic, frame.dx, frame.dy, frame.w, frame.h);
-    return g.getImageData(0, 0, w, h).data;
-  });
-  // 按投影后的控制网格采样两侧原画，所有坐标均在同一颈部坐标系内。
+  // 相邻视角的对应点都使用同一套角色坐标。
   function knots(pair, index, row) {
     const flip = pair >= 4;
     const s = flip ? 7 - pair : pair;
@@ -134,84 +111,81 @@ function createHeadTurn(atlas, profiles) {
       28,
     ];
   }
-  function build(id) {
-    const i = Math.floor(id / steps),
-      j = (i + 1) % 8,
-      t = id / steps - i;
-    const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
-    const g = canvas.getContext("2d"),
-      data = g.createImageData(w, h),
-      buf = data.data;
-    const A = sources[i],
-      B = sources[j];
-    const aa = rows.map((_, r) => knots(i, 0, r)),
-      bb = rows.map((_, r) => knots(i, 1, r));
-    const n = aa[0].length;
-    const ax = new Float32Array(n),
-      bx = new Float32Array(n),
-      dx = new Float32Array(n);
-    for (let y = 0; y < h; y++) {
-      const yy = top + (y + 0.5) / scale;
+
+  // 预先计算每个视角向左、向右转时的行坐标。以角色中心为原点。
+  const width = 56 * scale,
+    top = -36,
+    height = (26 - top) * scale;
+  function project(pair, end) {
+    const marks = rows.map((_, r) => knots(pair, end, r));
+    const lines = [];
+    for (let y = 0; y < height; y++) {
+      const yWorld = top + (y + 0.5) / scale;
       let r = 0;
-      while (r < rows.length - 2 && yy > rows[r + 1]) r++;
-      const q = clamp((yy - rows[r]) / (rows[r + 1] - rows[r]));
-      for (let k = 0; k < n; k++) {
-        ax[k] = mix(aa[r][k], aa[r + 1][k], q) * scale + w / 2;
-        bx[k] = mix(bb[r][k], bb[r + 1][k], q) * scale + w / 2;
-        dx[k] = mix(ax[k], bx[k], t);
+      while (r < rows.length - 2 && yWorld > rows[r + 1]) r++;
+      const t = clamp((yWorld - rows[r]) / (rows[r + 1] - rows[r]));
+      lines.push(
+        Float32Array.from(marks[r], (v, k) => mix(v, marks[r + 1][k], t) * scale + width / 2),
+      );
+    }
+    return lines;
+  }
+  const pairs = Array.from({ length: 8 }, (_, i) => [project(i, 0), project(i, 1)]);
+  const dst = new Float32Array(16);
+  const row = new Uint8ClampedArray(width * 4);
+  const smooth = (x) => {
+    const t = clamp(x);
+    return t * t * (3 - 2 * t);
+  };
+  const delta = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+  // 只读取角色周围的小画布。所有像素共用一条连续的投影，背景和武器不参与。
+  return function turn(g, state) {
+    const base = state.frame * step,
+      index = (10 - state.frame) % 8;
+    const head = -delta(state.head, base) / step,
+      torso = -delta(state.body, base) / step;
+    if (Math.abs(head) + Math.abs(torso) < 0.0001) return;
+    const offsetX = (g.canvas.width - width) / 2,
+      offsetY = g.canvas.height / 2 + top * scale;
+    const pixels = g.getImageData(offsetX, offsetY, width, height);
+    const data = pixels.data;
+    const twist =
+      (Math.cos(state.body) - Math.cos(base)) * scale * (Math.sin(base) < 0 ? -3.5 : 5.4);
+    for (let y = 0; y < height; y++) {
+      const yy = top + (y + 0.5) / scale;
+      const neck = smooth((yy - 1) / 10);
+      const yaw = mix(head, torso, neck);
+      const pair = pairs[yaw >= 0 ? index : (index + 7) % 8];
+      const from = pair[yaw >= 0 ? 0 : 1][y],
+        to = pair[yaw >= 0 ? 1 : 0][y];
+      const weight = Math.min(Math.abs(yaw), 0.55) * (1 - neck);
+      const chest = twist * neck * (1 - smooth((yy - 10) / 16));
+      const last = from.length - 1;
+      for (let k = 0; k <= last; k++) {
+        const center = 1 - Math.abs((from[k] * 2) / width - 1);
+        dst[k] = mix(from[k], to[k], weight) + chest * center;
       }
-      const nextTexture = i < 4 ? t >= 0.5 : t > 0.5;
-      for (let x = 0, k = 0; x < w; x++) {
-        while (k < n - 2 && x + 0.5 > dx[k + 1]) k++;
-        const u = (x + 0.5 - dx[k]) / (dx[k + 1] - dx[k]);
-        const control = nextTexture ? bx : ax;
-        const sample = Math.max(0, Math.min(w - 1.001, mix(control[k], control[k + 1], u) - 0.5));
-        const m = (y * w + x) * 4;
-        const src = nextTexture ? B : A,
-          pos = (y * w + Math.floor(sample)) * 4,
-          frac = sample - Math.floor(sample);
-        for (let ch = 0; ch < 4; ch++) buf[m + ch] = mix(src[pos + ch], src[pos + ch + 4], frac);
-        buf[m + 3] *= clamp((8.6 - yy) / 4.2);
+      const start = y * width * 4;
+      row.set(data.subarray(start, start + width * 4));
+      for (let k = 0; k < last; k++) {
+        const end = Math.min(width, Math.ceil(dst[k + 1] - 0.5));
+        const slope = (from[k + 1] - from[k]) / (dst[k + 1] - dst[k]);
+        for (let x = Math.max(0, Math.ceil(dst[k] - 0.5)); x < end; x++) {
+          const sample = Math.min(
+            width - 1.001,
+            Math.max(0, from[k] + (x + 0.5 - dst[k]) * slope - 0.5),
+          );
+          const col = sample | 0,
+            i = col * 4,
+            j = start + x * 4,
+            f = sample - col;
+          data[j] = mix(row[i], row[i + 4], f);
+          data[j + 1] = mix(row[i + 1], row[i + 5], f);
+          data[j + 2] = mix(row[i + 2], row[i + 6], f);
+          data[j + 3] = mix(row[i + 3], row[i + 7], f);
+        }
       }
     }
-    g.putImageData(data, 0, 0);
-    return canvas;
-  }
-  function picture(i) {
-    i %= 8 * steps;
-    return cache[i] || (cache[i] = build(i));
-  }
-  // 缓存至多 128 个姿态，每个姿态只在首次遇到时计算。
-  const buffer = document.createElement("canvas");
-  buffer.width = w;
-  buffer.height = h;
-  const pen = buffer.getContext("2d");
-  function paint(g, angle, sway) {
-    const u = ((((2 - (angle * 4) / Math.PI) % 8) + 8) % 8) * steps;
-    const i = Math.floor(u);
-    // 纹理交界只采样一侧，避免五官和发饰出现双重轮廓。
-    const f = i % steps === (i < 4 * steps ? steps / 2 - 1 : steps / 2) ? Math.round(u - i) : u - i;
-    pen.clearRect(0, 0, w, h);
-    pen.globalCompositeOperation = "lighter";
-    if (f < 1) {
-      pen.globalAlpha = 1 - f;
-      pen.drawImage(picture(i), 0, 0);
-    }
-    if (f > 0) {
-      pen.globalAlpha = f;
-      pen.drawImage(picture(i + 1), 0, 0);
-    }
-    pen.globalAlpha = 1;
-    // 固定发根，发梢可随惯性偏转。
-    const cut = 10 * scale;
-    g.save();
-    g.translate(0, top + 10);
-    g.transform(1, 0, -sway, 1, 0, 0);
-    g.drawImage(buffer, 0, 0, w, cut, -28, -10, 56, 10);
-    g.restore();
-    g.drawImage(buffer, 0, cut, w, h - cut, -28, top + 10, 56, h / scale - 10);
-  }
-  return paint;
+    g.putImageData(pixels, offsetX, offsetY);
+  };
 }

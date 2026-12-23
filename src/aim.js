@@ -54,10 +54,9 @@ function createTideAim() {
   const sector = (a) => (Math.round(a / step) + 8) % 8;
   const views = [0, 1, 2, 1, 0, 3, 4, 3];
   const state = { reset, advance };
-  let ready, previous, velocity, frame, headSpeed;
+  let previous, velocity, frame, turnSpeed;
   function reset() {
-    ready = false;
-    headSpeed = 0;
+    turnSpeed = 0;
     previous = null;
     velocity = 0;
     frame = 0;
@@ -79,30 +78,27 @@ function createTideAim() {
     const catchup = focus ? Math.max(0, 1 - cooldown / 0.065) : 0;
     const turn = error * (1 - decay + decay * catchup) + lead * (1 - decay) * (1 - catchup);
     const cap = dt * (focus ? Math.max(26, Math.abs(error) / Math.max(0.035, cooldown)) : 19);
-    const snap = shooting && !ready;
     state.gun = shooting ? normalize(goal) : normalize(state.gun + limit(turn, cap));
-    if (shooting) ready = true;
-    const gap = delta(state.gun, state.body);
-    state.body = snap
-      ? state.gun
-      : normalize(state.body + limit(gap * (1 - Math.exp(-dt * 28)), dt * 24));
-    // 眼睛跟随实际瞄准方向，大角度换目标时保持转头速度连续。
+
+    // 身体和头只走一条最短转弧，避免相反方向的目标让两个部位各自绕行。
     const gaze = delta(state.gun, state.head);
-    // 解析阻尼，快速调头时限制角速度。越过 ±π 不会反向绕圈。
-    const damping = 36,
+    const damping = 44,
       decayHead = Math.exp(-damping * dt);
-    const spring = headSpeed - damping * gaze;
+    const spring = turnSpeed - damping * gaze;
     const move = gaze + (-gaze + spring * dt) * decayHead;
-    headSpeed = limit((headSpeed - spring * damping * dt) * decayHead, 17);
+    turnSpeed = limit((turnSpeed - spring * damping * dt) * decayHead, 17);
     state.head = normalize(state.head + limit(move, dt * 17));
-    state.bank += ((snap ? 0 : limit(gap * 0.115, 0.069)) - state.bank) * (1 - Math.exp(-dt * 22));
-    state.mix = Math.min(1, state.mix + dt / 0.058);
-    // 身体仅在跨过边界后换原画，避免目标在边界附近移动时反复闪动。
+
+    // 肩膀略迟于视线，转身时最大扭角 5 度。停下后沿原来的弧线收拢。
+    const neck = limit(delta(state.head, state.body) * Math.exp(-dt * 72), Math.PI / 36);
+    state.body = normalize(state.head - neck);
+    state.bank += (neck * 0.57 - state.bank) * (1 - Math.exp(-dt * 22));
+    state.mix = Math.min(1, state.mix + dt / 0.034);
     const next = sector(state.body);
-    if (snap || (next !== frame && Math.abs(delta(state.body, frame * step)) > step * 0.55)) {
-      state.from = snap ? next : frame;
+    if (next !== frame && Math.abs(delta(state.body, frame * step)) > step * 0.55) {
+      state.from = frame;
       state.frame = frame = next;
-      state.mix = snap || dt === 0 ? 1 : 0;
+      state.mix = Math.min(1, 0.35 + dt / 0.068);
     }
   }
   function orientation(frame, body) {

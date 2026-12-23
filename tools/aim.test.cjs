@@ -81,3 +81,28 @@ test("头部可以在同一身体朝向内转动，快速换向和跨越 ±π �
     assert.equal(a.head, 0);
   }
 });
+test("首个目标出现在身后、掉头和连续换边时头肩夹角不超过 5 度", () => {
+  for (const fps of [30, 60, 90, 120]) {
+    const a = createTideAim();
+    const maxNeck = Math.PI / 36;
+    for (let i = 0; i < fps * 4; i++) {
+      const goal =
+        i < fps
+          ? Math.PI
+          : i < fps * 2
+            ? 0
+            : i < fps * 3
+              ? (i * 5) / fps
+              : i % 2
+                ? Math.PI - 0.01
+                : -0.01;
+      const before = a.body;
+      a.advance(1 / fps, goal, {}, true, 0.18);
+      assert.ok(Math.abs(arc(a.gun, goal)) < 1e-8);
+      assert.ok(Math.abs(arc(a.body, a.head)) <= maxNeck + 1e-8);
+      assert.ok(Math.abs(arc(a.body, before)) <= 17 / fps + 1e-8);
+      assert.ok(Math.abs(arc(a.body, (a.frame * Math.PI) / 4)) <= (Math.PI / 4) * 0.55 + 1e-8);
+      if (i === fps - 1 || i === fps * 2 - 1) assert.ok(Math.abs(arc(a.body, goal)) < 0.001);
+    }
+  }
+});
