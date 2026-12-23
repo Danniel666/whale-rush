@@ -249,7 +249,8 @@ function createTideRig(atlas) {
   function drawTail(g, root, t, sway, drag, fin, move) {
     g.save();
     g.translate(root[0], root[1]);
-    g.scale(-root[2] * root[3], root[3]);
+    const reach = Math.abs(root[2]);
+    g.scale(root[2] > 0 ? -root[3] : root[3], root[3]);
     const x = [0],
       y = [0],
       r = [34, 29, 23, 17, 13];
@@ -260,8 +261,9 @@ function createTideRig(atlas) {
         len = [65, 57, 49, 42][i];
       const lag = [sway, sway, drag, fin][i];
       a = base + (0.093 + 0.034 * i + 0.044 * move) * Math.sin(phase - i * 0.72) - lag * 0.27;
-      x.push(x[i] - Math.cos(a) * len);
-      y.push(y[i] + Math.sin(a) * len);
+      x.push(x[i] - Math.cos(a) * len * reach);
+      // 身后看向镜头时，尾柄缩短而尾鳍保持宽度。
+      y.push(y[i] + len * (Math.sin(a) * reach + 0.43 * (1 - reach)));
     }
     const upper = [],
       lower = [];
@@ -307,6 +309,7 @@ function createTideRig(atlas) {
     g.translate(x[4], y[4]);
     g.rotate(-a - 1.03 + 0.16 * Math.sin(phase - 3.2) + fin * 0.15);
 
+    g.scale(0.72 + 0.28 * reach, 0.52 + 0.48 * reach);
     g.fillStyle = "#414970";
     g.strokeStyle = "#101229";
     g.fill(tip);
@@ -320,11 +323,23 @@ function createTideRig(atlas) {
     canvas.width = canvas.height = n;
     return { canvas, pen: canvas.getContext("2d") };
   });
-  function paint(g, view, side, t, menu, phase, stride, hurt) {
+  function layer(
+    g,
+    { view, side, yaw },
+    angle,
+    t,
+    menu,
+    phase,
+    stride,
+    hurt,
+    weight = 1,
+    leading = true,
+  ) {
     const frame = atlas[view],
       part = parts[view],
       d = dirs[view];
     const { canvas, pen: a } = buffers[menu ? 1 : 0];
+    const world = frame.w / part.w;
     const gain = canvas.width / (part.w * 1.26),
       pad = 0.13 * part.w;
     a.setTransform(1, 0, 0, 1, 0, 0);
@@ -344,7 +359,16 @@ function createTideRig(atlas) {
       a.drawImage(menu ? pic.pic : pic.small, pic.x - pic.cx, pic.y - pic.cy, pic.w, pic.h);
       a.restore();
     }
-    const tail = () => drawTail(a, d.root, t, v(3), v(4), v(5), v(7));
+    // 鲸尾朝游动方向的反侧弯曲，经过正面和背面时沿纵深收起。
+    const tail = () => {
+      if (menu) return drawTail(a, d.root, t, 0, 0, 0, 0);
+      const reach =
+        Math.tanh(Math.cos(angle) * 2.65 - Math.sin(angle) * (0.53 + 0.14 * Math.sin(t * 2.1))) *
+        side;
+      const scale = (0.118 * part.w) / frame.w;
+      const root = [(-frame.dx * part.w) / frame.w - 53 * reach * scale, d.root[1], -reach, scale];
+      drawTail(a, root, t, v(3), v(4), v(5), v(7));
+    };
     const toRear = view >= 3;
     if (!toRear) tail();
     // 两只脚交替抬起，脚根始终藏在围裙后面。
@@ -371,8 +395,15 @@ function createTideRig(atlas) {
     );
     a.fill();
     a.restore();
-    joint(part.skirt, roll, 0, -1.6 * Math.sin(flow) ** 2);
+    joint(part.skirt, roll + yaw * 0.026, 0, -1.6 * Math.sin(flow) ** 2);
     if (toRear) tail();
+    // 头部绕颈部转动，偏离基础视角时让肩线和头饰跟随视线。
+    const direction = [-0.42, -0.82, -1, 0.82, 1][view];
+    const shift = direction * yaw * part.w * (view === 1 || view === 2 ? 0.138 : 0.084);
+    a.save();
+    a.translate(-frame.dx / world, -frame.dy / world);
+    a.transform(1 - 0.079 * yaw * yaw, 0, (-0.52 * shift) / part.h, 1, shift * 0.49, 0);
+    a.translate(frame.dx / world, frame.dy / world);
     joint(part.body, 0);
     for (let i = 0; i < part.hair.length; i++) {
       const strand = part.hair[i],
@@ -388,7 +419,22 @@ function createTideRig(atlas) {
       );
     }
     joint(part.tuft, 0.068 * Math.sin(flow + 0.42) + v(6) * side * 0.145 + kick);
-    const world = frame.w / part.w;
+    a.restore();
+    g.save();
+    // 换向时面部只保留占主导的一帧。外圈继续混合，避免出现重叠的眼睛。
+    if (weight < 1) {
+      a.save();
+      a.translate(-frame.dx / world, (-frame.dy - 3.8) / world);
+      a.scale(1 / world, 0.7 / world);
+      const fade = a.createRadialGradient(0, 0, 13, 0, 0, 22);
+      fade.addColorStop(0, leading ? "transparent" : "black");
+      fade.addColorStop(1, "rgba(0,0,0," + (1 - weight) + ")");
+      a.globalCompositeOperation = "destination-out";
+      a.fillStyle = fade;
+      a.fillRect(-100, -100, 200, 200);
+      a.restore();
+    }
+    g.scale(side, 1);
     g.drawImage(
       canvas,
       frame.dx - pad * world,
@@ -396,6 +442,37 @@ function createTideRig(atlas) {
       (canvas.width / gain) * world,
       (canvas.height / gain) * world,
     );
+    g.restore();
+  }
+  // 换原画时只混合身体，枪和两只手始终只绘制一次。
+  const blend = document.createElement("canvas");
+  blend.width = blend.height = 288;
+  const b = blend.getContext("2d");
+  b.setTransform(3, 0, 0, 3, 144, 144);
+  function paint(g, state, t, menu, phase, stride, hurt) {
+    if (menu) return layer(g, { view: 1, side: 1, yaw: 0 }, 0, t, true, phase, stride, hurt);
+    const draw = (target, frame, weight, leading) =>
+      layer(
+        target,
+        state.orientation(frame, state.body),
+        state.body,
+        t,
+        false,
+        phase,
+        stride,
+        hurt,
+        weight,
+        leading,
+      );
+    if (state.mix >= 1) return draw(g, state.frame);
+    b.clearRect(-48, -48, 96, 96);
+    b.save();
+    const f = state.mix * state.mix * (3 - 2 * state.mix);
+    draw(b, state.from, 1 - f, f < 0.5);
+    b.globalCompositeOperation = "lighter";
+    draw(b, state.frame, f, f >= 0.5);
+    b.restore();
+    g.drawImage(blend, -48, -48, 96, 96);
   }
   return { paint, advance, reset };
 }
