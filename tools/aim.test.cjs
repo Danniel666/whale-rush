@@ -60,3 +60,24 @@ test("扇区边缘抖动不反复换图，换目标不继承预测速度，重�
   assert.equal(a.frame, 0);
   assert.equal(a.mix, 1);
 });
+test("头部可以在同一身体朝向内转动，快速换向和跨越 ±π 时不跳帧", () => {
+  for (const fps of [30, 60, 90, 120]) {
+    const a = createTideAim(),
+      target = {};
+    a.advance(1 / fps, 0, target, true, 0.2);
+    let previous = a.head;
+    for (let i = 0; i < fps * 3; i++) {
+      const goal = i < fps ? 0.3 : i < fps * 2 ? Math.PI - 0.04 : -Math.PI + 0.04;
+      a.advance(1 / fps, goal, target, i % 6 === 0, 0.18);
+      assert.ok(Math.abs(arc(a.head, previous)) <= 17 / fps + 1e-8);
+      if (i === fps - 1) {
+        assert.equal(a.frame, 0);
+        assert.ok(Math.abs(a.head - 0.3) < 0.001);
+      }
+      if (i >= fps * 2) assert.ok(Math.abs(arc(a.head, Math.PI)) < 0.06);
+      previous = a.head;
+    }
+    a.reset();
+    assert.equal(a.head, 0);
+  }
+});

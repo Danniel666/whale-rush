@@ -54,13 +54,14 @@ function createTideAim() {
   const sector = (a) => (Math.round(a / step) + 8) % 8;
   const views = [0, 1, 2, 1, 0, 3, 4, 3];
   const state = { reset, advance };
-  let ready, previous, velocity, frame;
+  let ready, previous, velocity, frame, headSpeed;
   function reset() {
     ready = false;
+    headSpeed = 0;
     previous = null;
     velocity = 0;
     frame = 0;
-    state.gun = state.body = state.bank = 0;
+    state.gun = state.body = state.head = state.bank = 0;
     state.frame = state.from = 0;
     state.mix = 1;
   }
@@ -85,6 +86,15 @@ function createTideAim() {
     state.body = snap
       ? state.gun
       : normalize(state.body + limit(gap * (1 - Math.exp(-dt * 28)), dt * 24));
+    // 眼睛跟随实际瞄准方向，大角度换目标时保持转头速度连续。
+    const gaze = delta(state.gun, state.head);
+    // 解析阻尼，快速调头时限制角速度。越过 ±π 不会反向绕圈。
+    const damping = 36,
+      decayHead = Math.exp(-damping * dt);
+    const spring = headSpeed - damping * gaze;
+    const move = gaze + (-gaze + spring * dt) * decayHead;
+    headSpeed = limit((headSpeed - spring * damping * dt) * decayHead, 17);
+    state.head = normalize(state.head + limit(move, dt * 17));
     state.bank += ((snap ? 0 : limit(gap * 0.115, 0.069)) - state.bank) * (1 - Math.exp(-dt * 22));
     state.mix = Math.min(1, state.mix + dt / 0.058);
     // 身体仅在跨过边界后换原画，避免目标在边界附近移动时反复闪动。
