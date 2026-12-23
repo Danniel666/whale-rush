@@ -48,7 +48,8 @@ function arena() {
     }
   }
   for (const m of foes) drawFoe(m);
-  for (let b of shots) {
+  for (const shot of shots) {
+    const b = whale.trail ? whale.trail(shot) : shot;
     line(b.x, b.y, b.x - b.vx * 0.036, b.y - b.vy * 0.036, "#ffb739", 8);
     line(b.x, b.y, b.x - b.vx * 0.025, b.y - b.vy * 0.025, "#fffbc2", 4);
   }
