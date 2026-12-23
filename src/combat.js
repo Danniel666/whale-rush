@@ -92,29 +92,6 @@ function start() {
   tone(220, 0.3, "triangle", 0.15, 880);
   for (let i = 0; i < 8; i++) enemy((i * T) / 8, 300 + random() * 130, 0);
 }
-function enemy(a, r, k) {
-  let scale = 1 + time / 84 + max(0, time - 180) / 20,
-    hp = k === 4 ? 7800 * (1 + (nextBoss - 180) / 55) : [12, 8, 44, 20][k] * scale;
-  hp *= hpRate(tier(), k === 4);
-  let m = {
-    x: p.x + cos(a) * r,
-    y: p.y + sin(a) * r,
-    k,
-    r: [17, 13, 24, 17, 56][k],
-    hp,
-    max: hp,
-    v:
-      [51, 109, 37, 51, 59][k] *
-      (0.88 + random() * 0.24) *
-      (1 + min(0.83, time / 340)) *
-      pace(tier()),
-    flash: 0,
-    id: uid++,
-    cd: 1 + random() * 1.2,
-  };
-  foes.push(m);
-  return m;
-}
 function msg(s) {
   alert = s;
   alertTime = 2.1;
@@ -134,17 +111,11 @@ function dash() {
 }
 function pause() {
   if (mode === "play") {
+    save(true);
     mode = "paused";
     keys = {};
     stick = null;
   } else if (mode === "paused") mode = "play";
-}
-function save() {
-  record.kill = max(kills, record.kill);
-  record.time = max(floor(time), record.time);
-  try {
-    localStorage.nightPelican1 = JSON.stringify(record);
-  } catch {}
 }
 function roll() {
   let bag = skills.map((_, i) => i).filter((i) => up[i] < skills[i][3]);
@@ -186,10 +157,17 @@ function damage(m, n) {
   m.flash = 0.075;
   if (m.hp <= 0) {
     kills++;
-    particle(m.x, m.y, [pink, lilac, yellow, mint, pink][m.k], m.k == 4 ? 64 : 6);
+    particle(m.x, m.y, seaColors[m.k], m.k == 4 ? 64 : 6);
     let item = random(),
-      k = m.k === 4 ? 3 : item < 0.005 ? 2 : item < (tier() < 3 ? 0.022 : 0.019) ? 1 : 0;
-    drops.push({ x: m.x, y: m.y, n: m.k === 2 ? 3 : m.k === 3 ? 2 : 1, k });
+      k =
+        m.k === 4
+          ? 3
+          : item < 0.005
+            ? 2
+            : item < (selected === 0 ? 0.035 : tier() < 3 ? 0.022 : 0.019)
+              ? 1
+              : 0;
+    drops.push({ x: m.x, y: m.y, n: m.k === 2 || m.k === 8 ? 3 : m.k === 3 ? 2 : 1, k });
     if (m.k === 4) {
       boss = null;
       red = [];
@@ -201,7 +179,7 @@ function damage(m, n) {
   }
 }
 function tier() {
-  return floor(level / 5);
+  return floor(level / current().step);
 }
 function hpRate(n, big) {
   return 1 + n * (big ? 0.12 : 0.18);
@@ -253,7 +231,7 @@ function hitSound() {
 }
 function hurt(n) {
   if (p.ifr > 0 || p.hp <= 0) return;
-  let loss = min(ceil(p.hp), round(n * (1 + 0.09 * tier())));
+  let loss = min(ceil(p.hp), round(n * (selected === 0 ? 0.72 : 1) * (1 + 0.09 * tier())));
   p.hp = max(0, p.hp - loss);
   p.ifr = 0.65;
   p.ouch = 0.54;
@@ -314,7 +292,7 @@ function tick(dt) {
   spawn -= dt;
   if (time >= nextBoss && !boss) {
     boss = enemy(-0.32, 378, 4);
-    msg("深海巨兽出现！");
+    msg(kings[boss.kind].name + "  ·  " + kings[boss.kind].hint);
     tone(135, 0.75, "sawtooth", 0.1, 40);
   }
   if (floor((time - dt) / 24) < floor(time / 24) && !boss && foes.length < 145) {
@@ -331,36 +309,10 @@ function tick(dt) {
     spawn += max(0.062, 0.465 / (1 + time * 0.032)) * (boss ? 1.7 : 1);
     let u = random(),
       a = random() * T;
-    let k = time > 62 && u < 0.12 ? 3 : time > 34 && u < 0.28 ? 2 : time > 15 && u < 0.49 ? 1 : 0;
+    let k = species(time, u);
     if (foes.length < 210) enemy(a, min(680 / abs(cos(a)), 410 / abs(sin(a))), k);
   }
-  for (let m of foes) {
-    m.flash -= dt;
-    m.cd -= dt;
-    let dx = p.x - m.x,
-      dy = p.y - m.y,
-      l = hypot(dx, dy) || 1,
-      a = atan2(dy, dx);
-    if (l > 1070 && m.k !== 4) {
-      m.x = p.x - 720 * cos(a);
-      m.y = p.y - 720 * sin(a);
-      continue;
-    }
-    let speed = m.k === 4 ? (l > 240 ? 148 : 88) * pace(tier()) : m.k === 3 && l < 284 ? 0 : m.v;
-    if (m.k === 1) a += 0.42 * sin(time * 5 + m.id);
-    m.x += cos(a) * speed * dt;
-    m.y += sin(a) * speed * dt;
-    if ((m.k === 3 || m.k === 4) && m.cd <= 0 && l < 650) {
-      let count = m.k === 4 ? (m.hp < m.max * 0.5 ? 15 : 11) : tier() >= 3 ? 3 : 1;
-      for (let i = 0; i < count; i++) {
-        let b = m.k === 4 ? a + (i * T) / count : a + (i - (count - 1) / 2) * 0.36,
-          v = (m.k === 4 ? 175 : 149) * (1 + min(0.3, tier() * 0.03));
-        red.push({ x: m.x, y: m.y, vx: cos(b) * v, vy: sin(b) * v, t: 5 });
-      }
-      m.cd = m.k === 4 ? 1.52 : 3.2;
-    }
-    if (l < m.r + 14) hurt([12, 10, 20, 12, 26][m.k]);
-  }
+  for (const m of foes) swim(m, dt);
   for (let i = 0; i < foes.length; i++)
     for (let j = i + 1; j < foes.length; j++) {
       let a = foes[i],
@@ -495,26 +447,28 @@ function tick(dt) {
   drops = drops.filter((d) => !d.used).slice(-1300);
   if (p.hp <= 0) {
     mode = "dead";
-    save();
+    save(true);
     tone(250, 0.8, "triangle", 0.22, 48);
   } else if (bonus) {
     bonus = 0;
     if (!conquered) {
       conquered = true;
       record.wins++;
-      save();
+      save(true);
       mode = "win";
       tone(290, 0.8, "triangle", 0.25, 1200);
     } else {
       msg("巨兽倒下 · 生命回满");
       p.hp = p.max;
-      save();
+      save(true);
     }
   } else if (xp >= need) {
     xp -= need;
     level++;
-    if (level % 5 === 0) strengthen();
+    if (level % current().step === 0) strengthen();
     need = 4 + floor(level * 3.25);
     roll();
   }
+  if (mode === "choose" || floor(time) !== floor(time - dt) || kills > record.kill)
+    save(mode === "choose");
 }

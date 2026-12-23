@@ -1,385 +1,366 @@
 "use strict";
-// 本地皮肤、原创精灵和场景。选择的图片只保留到页面关闭。
-const chooser = document.getElementById("skin");
-let customHero = null,
-  skinError = false;
-chooser.onchange = () => {
-  const file = chooser.files[0];
-  if (!file) return;
-  chooser.value = "";
-  if (
-    !["image/png", "image/webp", "image/jpeg"].includes(file.type) ||
-    file.size > 8 * 1024 * 1024
-  ) {
-    skinError = true;
-    return;
-  }
-  const src = URL.createObjectURL(file),
-    pic = new Image();
-  pic.onerror = () => {
-    URL.revokeObjectURL(src);
-    skinError = true;
-  };
-  pic.onload = () => {
-    URL.revokeObjectURL(src);
-    const k = 512 / Math.max(pic.width, pic.height);
-    customHero = image(512, 512, () => {
-      c.imageSmoothingEnabled = true;
-      c.imageSmoothingQuality = "high";
-      c.drawImage(
-        pic,
-        (512 - pic.width * k) / 2,
-        (512 - pic.height * k) / 2,
-        pic.width * k,
-        pic.height * k,
-      );
-    });
-    skinError = false;
-  };
-  pic.src = src;
-};
-function skins() {
-  const over = button(84, 23, 184, 60, () => {
-    skinError = false;
-    if (customHero) customHero = null;
-    else chooser.click();
-  });
-  panel(84, 23, 184, 60, over ? "#28385e" : "#0d1633", "#486087");
-  text(customHero ? "恢复蓝鲸" : "本地换装", 176, 53, 23, mint);
-  if (skinError) text("请选择 8 MB 内的 PNG、JPG 或 WebP", 282, 53, 18, pink, "left");
-}
-
-const marine = "#2563d3",
-  sea = "#249af6",
-  skyBlue = "#62ddff",
-  deep = "#163a91";
+// 角色由首页的八方向渲染器装载。
+let skins = () => {},
+  whale = () => {};
+const seaColors = [
+  "#f77cac",
+  "#75ddff",
+  "#ff825c",
+  "#b890ff",
+  "#ffc857",
+  "#74bdff",
+  "#fdb849",
+  "#71e4bd",
+  "#d983fe",
+];
+const kings = [
+  { name: "赤潮章皇", hint: "躲开环形弹幕", color: "#ff72a5" },
+  { name: "铁钳领主", hint: "避开双钳夹击", color: "#ffb455" },
+  { name: "裂浪巨鲨", hint: "横移躲开突进", color: "#73d6ff" },
+  { name: "星灯水母", hint: "穿过螺旋弹幕", color: "#df95ff" },
+];
 function oval(x, y, w, h, col) {
   for (let j = -h; j <= h; j++) {
     let r = round(w * sqrt(1 - (j / h) ** 2));
     box(x - r, y + j, 2 * r + 1, 1, col);
   }
 }
-function whaleFrame(hurt, blink) {
-  return image(72, 64, () => {
-    oval(39, 33, 29, 24, ink);
-    oval(39, 33, 27, 22, deep);
-    oval(40, 31, 26, 20, marine);
-    oval(42, 28, 23, 17, sea);
-    oval(45, 27, 20, 14, "#36b5fe");
-    oval(44, 18, 12, 4, skyBlue);
-    oval(47, 17, 6, 2, "#ceffff");
-    box(56, 20, 3, 2, "#99edff");
-    for (let j = 0; j < 16; j++) {
-      let w = round(21 * sqrt(1 - ((j + 2) / 18) ** 2));
-      box(42 - w, 38 + j, 2 * w + 1, 1, "#b5e6fe");
+function poly(col, ...points) {
+  c.beginPath();
+  points.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+  c.closePath();
+  c.fillStyle = col;
+  c.fill();
+}
+function creature(k, f, royal = false) {
+  return image(48, 40, () => {
+    const mid = royal
+        ? k === 0
+          ? "#bf70ff"
+          : k === 2
+            ? "#ff6134"
+            : k === 5
+              ? "#318bda"
+              : "#fa4279"
+        : seaColors[k],
+      low = [
+        "#aa3978",
+        "#2276b5",
+        "#bf362e",
+        "#673b9a",
+        "#ae2155",
+        "#244290",
+        "#cf5628",
+        "#228f9e",
+        "#6539b4",
+      ][k];
+    const hilite = royal ? "#ffed96" : "#dafaff";
+    function rim(x, y, w, h, col) {
+      oval(x, y, w + 1, h + 1, ink);
+      oval(x, y, w, h, col);
     }
-    oval(46, 41, 18, 10, "#f2ffff");
-    for (let i = 0; i < 3; i++) {
-      box(41 + 6 * i, 46, 2, 4, "#a2d4f1");
-      box(42 + 6 * i, 50, 2, 1, "#a2d4f1");
-    }
-    for (let x of [37, 58]) {
-      if (hurt || blink) {
-        for (let i = -3; i <= 3; i++) box(x + (x < 40 ? -1 : 1) * abs(i), 29 + i, 2, 2, ink);
-      } else {
-        oval(x, 29, 3, 4, ink);
-        box(x, 26, 2, 3, white);
-        box(x - 1, 31, 1, 1, "#b1eafb");
+    function both(fn) {
+      for (const d of [-1, 1]) {
+        c.save();
+        c.translate(24, 0);
+        c.scale(d, 1);
+        fn(d);
+        c.restore();
       }
-      box(x - 4, 35, 7, 2, "#ff87a6");
-      box(x - 3, 35, 2, 1, "#ffe1cc");
     }
-    if (hurt) oval(48, 38, 3, 3, ink);
-    else {
-      box(43, 36, 2, 2, ink);
-      box(45, 38, 6, 2, ink);
-      box(51, 36, 2, 2, ink);
+    function face(y, angry = false) {
+      both(() => {
+        panel(3, y - 3, 6, 7, ink, null, 1);
+        box(4, y - 2, 3, 4, angry ? "#ffe768" : white);
+        box(4, y, 2, 2, ink);
+        if (angry) {
+          box(2, y - 3, 4, 2, ink);
+          box(6, y - 5, 4, 2, ink);
+        }
+      });
     }
-    for (let i = 0; i < 3; i++) box(21 + i * 3, 22 - i * 2, 2, 2, skyBlue);
-    for (let i = 0; i < 19; i++) {
-      let h = round(16 * sqrt(1 - ((18 - i) / 18) ** 2));
-      box(18 + i, 23 - h, 1, 6, ink);
-      box(18 + i, 24 - h, 1, 3, yellow);
+    if (k === 0 || k === 4 || k === 7) {
+      const squid = k === 7;
+      for (let i = -2; i <= 2; i++) {
+        let xx = 24 + i * 5;
+        for (let j = 0; j < 9; j++) {
+          let x = xx + round(2 * sin(i + j * 0.7 + f * 2)) + i * j * 0.33;
+          pxCircle(x, 24 + j, 3, ink);
+          pxCircle(x, 24 + j, 2, low);
+          if (j === 8) pxCircle(x, 24 + j, 1, mid);
+        }
+      }
+      if (squid) {
+        poly(ink, [8, 21], [24, 0], [40, 21]);
+        poly(mid, [11, 20], [24, 3], [37, 20]);
+      }
+      rim(24, 17, squid ? 10 : 15, 12, low);
+      oval(24, 15, squid ? 10 : 14, 10, mid);
+      if (k === 0) {
+        panel(8, 21, 33, 5, low, ink, 2);
+        box(10, 21, 29, 2, hilite);
+        for (let i = 0; i < 4; i++) box(14 + i * 6, 10 + (i % 2) * 2, 2, 2, hilite);
+      } else {
+        box(21, 23, 7, 5, ink);
+        box(23, 24, 3, 3, yellow);
+      }
+      face(17, royal || squid);
+    } else if (k === 1) {
+      both(() => {
+        poly(ink, [1, 15], [22, 5 + f * 6], [14, 24], [3, 29]);
+        poly(mid, [2, 16], [19, 9 + f * 6], [12, 22], [3, 27]);
+        box(11, 16, 3, 2, white);
+      });
+      line(24, 24, 22 + f * 6, 37, ink, 4);
+      rim(24, 20, 9, 9, low);
+      oval(24, 17, 8, 7, mid);
+      face(18);
+    } else if (k === 2) {
+      both(() => {
+        for (let i = 0; i < 3; i++) {
+          let y = 22 + i * 4;
+          box(10, y, 9, 3, ink);
+          box(17, y + 1, 3, 4, low);
+        }
+        let y = 14 + f * 3;
+        rim(17, y, 6, 7, low);
+        oval(17, y - 2, 5, 5, mid);
+        box(16, y - 7, 3, 6, ink);
+        box(18, y - 2, 2, 2, hilite);
+      });
+      rim(24, 21, 13, 10, low);
+      oval(24, 19, 12, 8, mid);
+      face(16, true);
+      box(19, 23, 11, 3, ink);
+      box(21, 24, 6, 1, white);
+    } else if (k === 3 || k === 5) {
+      both(() => {
+        poly(ink, [6, 19], [22, 13 + f * 5], [16, 27], [5, 30]);
+        poly(low, [7, 20], [19, 16 + f * 5], [15, 25], [7, 28]);
+      });
+      if (k === 5) {
+        poly(ink, [17, 13], [22, 0], [33, 13]);
+        poly(mid, [20, 12], [23, 4], [30, 12]);
+      }
+      rim(24, 21, 13, 12, low);
+      oval(24, 18, 12, 9, mid);
+      oval(24, 25, 10, 7, white);
+      panel(15, 21, 19, 9, ink, null, 3);
+      for (let i = 0; i < 4; i++) {
+        box(18 + i * 4, 21, 2, 3, white);
+        box(19 + i * 4, 27, 2, 2, white);
+      }
+      if (k === 3) {
+        line(24, 12, 31, 3, ink, 3);
+        line(31, 3, 36, 6, ink, 3);
+        pxCircle(36, 7, 4, ink);
+        pxCircle(36, 7, 3, f ? yellow : mint);
+      }
+      face(16, true);
+    } else {
+      let r = k === 8 ? 10 : 12 + f;
+      for (let i = 0; i < 12; i++) {
+        let a = (T * (i + 0.5)) / 12;
+        c.save();
+        c.translate(24, 20);
+        c.rotate(a);
+        poly(ink, [r - 3, -4], [19, 0], [r - 3, 4]);
+        poly(k === 8 ? mid : yellow, [r - 2, -2], [17, 0], [r - 2, 2]);
+        c.restore();
+      }
+      rim(24, 20, r, r, low);
+      oval(24, 18, r - 1, r - 2, mid);
+      face(19, k === 8);
+      pxCircle(24, 25, 2, ink);
+      box(18, 12, 3, 2, white);
     }
-    panel(14, 24, 14, 17, ink, null, 4);
-    panel(15, 25, 12, 15, "#ff8734", null, 3);
-    panel(16, 26, 10, 12, yellow, null, 3);
-    panel(18, 28, 7, 8, ink, null, 2);
-    star(21, 31, mint);
-    oval(25, 44, 9, 5, ink);
-    oval(25, 44, 7, 4, marine);
-    box(21, 41, 8, 2, sea);
+    if (royal) {
+      poly(ink, [13, 1], [20, 5], [24, 0], [28, 5], [35, 1], [32, 11], [16, 11]);
+      poly(yellow, [15, 3], [20, 7], [24, 2], [28, 7], [33, 3], [31, 9], [17, 9]);
+      box(23, 6, 3, 3, pink);
+    } else if (k !== 1) box(18, 11, 4, 2, "#ffffffaa");
   });
 }
-const faces = [whaleFrame(false, false), whaleFrame(false, true), whaleFrame(true, false)];
-const fluke = image(26, 24, () => {
-  for (let j = 0; j < 14; j++) {
-    box(11 + j, 8 + floor(j * 0.7), 4, 6, ink);
-    box(12 + j, 8 + floor(j * 0.7), 3, 4, marine);
+const animated = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((k) => [creature(k, 0), creature(k, 1)]);
+const monarchs = [4, 2, 5, 0].map((k) => [creature(k, 0, true), creature(k, 1, true)]);
+const mobs = animated.map((a) => a[0]);
+function coral(x, y, h, col, tip, r) {
+  function grow(x, y, n, dx, w) {
+    let X = x + n * dx,
+      Y = y - n;
+    line(x, y, X, Y, col, w);
+    if (n < 4) {
+      disk(X, Y, w * 0.8, tip);
+      return;
+    }
+    grow(X, Y, n * 0.61, dx * 0.5 + r() - 0.5, w * 0.72);
+    grow(X, Y, n * 0.48, dx + (r() < 0.5 ? -0.86 : 0.86), w * 0.68);
   }
-  for (let i = 0; i < 2; i++) {
-    let x = i ? 15 : 7,
-      y = i ? 6 : 12;
-    oval(x, y, i ? 5 : 7, i ? 6 : 4, ink);
-    oval(x, y, i ? 3 : 6, i ? 5 : 2, sea);
-    box(x - 2, y - 1, 4, 1, skyBlue);
+  grow(x, y, h, 0, h * 0.28);
+}
+function kelp(x, y, h, col) {
+  for (let j = 0; j < 5; j++) {
+    let n = h * (1 - 0.13 * abs(j - 2));
+    c.beginPath();
+    c.moveTo(x, y);
+    c.quadraticCurveTo(x + (j - 2) * h * 0.35 - 6, y - n * 0.54, x + (j - 2) * h * 0.21 + 4, y - n);
+    c.quadraticCurveTo(x + (j - 2) * h * 0.35 + 4, y - n * 0.52, x + 2, y);
+    c.fillStyle = col;
+    c.fill();
   }
-});
-function whale(x, y, size, flip, t, walk = false, hurt = false) {
-  if (customHero) {
+}
+function shoal(x, y, z, col) {
+  oval(x, y, 3 * z, z, col);
+  poly(col, [x + 2 * z, y], [x + 5 * z, y - 2 * z], [x + 5 * z, y + 2 * z]);
+}
+const sky = image(480, 270, () => {
+  const rand = seed(153);
+  let g = c.createLinearGradient(0, 0, 0, 270);
+  ["#32cfda", "#136595", "#132f65", "#0b163b"].forEach((v, i) => g.addColorStop(i / 3, v));
+  box(0, 0, 480, 270, g);
+  glow(368, 14, 156, "#89fffb9c");
+  for (let i = 0; i < 17; i++) {
+    let x = 190 + rand() * 360,
+      w = rand() * 29;
+    poly("#b5fff512", [x, 0], [x + w, 0], [x - 100 + w * 1.8, 230], [x - 112, 230]);
+  }
+  for (let i = 0; i < 480; i++) {
+    let x = rand() * 480,
+      y = rand() ** 3 * 24;
+    box(x, y, rand() * 32, 1, "#dcfff752");
+  }
+  for (let i = 0; i < 142; i++) box(rand() * 480, rand() * 223, 1, 1, "#aefff8aa");
+  for (let i = 0; i < 24; i++) shoal(238 + rand() * 235, 44 + rand() * 84, 1, "#12527ca1");
+  // 远处的鲸群
+  for (let [x, y, z] of [
+    [285, 42, 0.9],
+    [256, 65, 0.48],
+    [451, 113, 0.42],
+  ]) {
     c.save();
-    c.imageSmoothingEnabled = true;
-    c.translate(x, y + (size > 100 ? -43 : -4) + sin(t * (walk ? 13 : 3)) * size * 0.02);
-    c.scale(flip ? -1 : 1, 1);
-    c.rotate(hurt ? 0.13 : sin(t * (walk ? 13 : 2)) * 0.035);
-    c.shadowBlur = size > 100 ? 13 : 5;
-    c.shadowColor = hurt ? pink : mint;
-    c.drawImage(customHero, -size / 2, -size / 2, size, size);
+    c.translate(x, y);
+    c.scale(z, z);
+    c.rotate(-0.16);
+    let a = "#0d4b72";
+    oval(0, 0, 27, 10, a);
+    poly(a, [1, -9], [45, 3], [46, 6], [6, 10]);
+    poly(a, [42, 5], [49, -4], [60, -5], [49, 4], [56, 12], [46, 11]);
+    poly(a, [-7, 4], [12, 17], [17, 16], [9, 5]);
     c.restore();
-    return;
   }
-  let beat = sin(t * (walk ? 14 : 3.6)),
-    scale = size / 72;
-  c.save();
-  c.translate(round(x), round(y + beat * size * 0.022));
-  c.scale(flip ? -scale : scale, scale);
-  c.rotate(hurt ? -0.11 : beat * 0.028);
-  c.save();
-  c.translate(-22, 4);
-  c.rotate(0.23 * sin(t * (walk ? 14 : 5)));
-  stamp(fluke, -23, -19);
-  c.restore();
-  if (size > 90) {
-    for (let j = 0; j < 8; j++) {
-      let f = (t * 1.3 + j * 0.127) % 1,
-        u = 3 + (j % 2 ? 1 : -1) * f * (8 + j),
-        v = -20 - 41 * f * (1 - f) - 6 * f;
-      pxCircle(u, v, f < 0.67 ? 2 : 1, j % 2 ? "#bfffff" : "#4be4ff");
+  for (let j = 0; j < 3; j++)
+    for (let x = 0; x <= 480; x += 8) {
+      let y = 174 + 31 * j + 14 * sin(x * 0.067 + j) + rand() * 12,
+        col = ["#134373", "#102f5b", "#0a2046"][j];
+      oval(x, y + 45, 24, 46, col);
+      if (rand() < 0.28) kelp(x, y + 3, 10 + rand() * 26, col);
     }
-    for (let i = 0; i < 4; i++) {
-      let f = (i * 0.25 + t * 0.4) % 1;
-      ring(-37 + sin(i * 17 + f) * 6, 13 - 29 * f, 1 + f * 2, "#a9ffff", 0.6);
-    }
+  for (let i = 0; i < 26; i++) {
+    let x = rand() * 520;
+    coral(
+      x,
+      260 + rand() * 22,
+      10 + rand() * 15,
+      i % 2 ? "#3452a3" : "#973e83",
+      i % 2 ? "#32b8f0" : "#ff8aaf",
+      rand,
+    );
+    kelp(x + 18, 276, 24 + rand() * 42, "#0e5470");
   }
-  stamp(faces[hurt ? 2 : t % 3.2 > 3.06 ? 1 : 0], -39, -32);
-  c.restore();
-}
+  coral(469, 230, 38, "#992a72", "#ff9fbe", rand);
+  kelp(470, 245, 96, "#0e3755");
+  g = c.createLinearGradient(0, 0, 317, 0);
+  g.addColorStop(0, "#061026");
+  g.addColorStop(0.59, "#081731eb");
+  g.addColorStop(1, "#07153400");
+  box(0, 0, 319, 270, g);
+});
+const floorArt = image(768, 768, () => {
+  const rand = seed(408);
+  box(0, 0, 768, 768, "#08213b");
+  for (let i = 0; i < 135; i++) {
+    let x = rand() * 768,
+      y = rand() * 768;
+    for (let dx of [-768, 0, 768])
+      for (let dy of [-768, 0, 768]) {
+        if (x + dx < -97 || x + dx > 865 || y + dy < -97 || y + dy > 865) continue;
+        glow(x + dx, y + dy, 96, i % 2 ? "#0a958d21" : "#233c9224");
+      }
+  }
+  for (let i = 0; i < 360; i++) {
+    let x = rand() * 768,
+      y = rand() * 768;
+    box(x, y, rand() * 6, 2, "#63deed30");
+    if (i % 7 === 0) line(x - 8, y + 2, x + 21, y - 4, "#5ceafa15", 2);
+  }
 
-const sprites = [
-  [
-    ".....oo....oo.....",
-    "....opp####ppo....",
-    "...oppppppppppo...",
-    "..opPPpppppppppo..",
-    "..opPppppppppppo..",
-    ".oppp##pppp##pppo.",
-    ".opp####pp####ppo.",
-    ".opp#ww#pp#ww#ppo.",
-    ".opp####pp####ppo.",
-    ".oppppppppppppppo.",
-    ".opppp######ppppo.",
-    ".odppppppppppppdo.",
-    ".odddppppppppdddo.",
-    ".oddodddddddodddo.",
-    ".ooo.ooo..ooo.ooo.",
-  ],
-  [
-    "o..............o",
-    "oo............oo",
-    "opo..o....o..opo",
-    "oppo.oooooo.oppo",
-    "opPpoPpppppopPpo",
-    "odppppppppppppdo",
-    ".oddp##pp##pddo.",
-    "..oodwwppwwdoo..",
-    "....oddddddo....",
-    ".....oo..oo.....",
-  ],
-  [
-    "...oo......oo...",
-    "..oppooooooppo..",
-    ".opPPpppppppppo.",
-    ".opPppppppppppo.",
-    "oppppppppppppppo",
-    "opp##########ppo",
-    "opp#ww####ww#ppo",
-    "opp#ww####ww#ppo",
-    "odp##########pdo",
-    "oddppppppppppddo",
-    ".oddppppppppddo.",
-    ".ooddddddddddoo.",
-    "..ooo......ooo..",
-  ],
-  [
-    "......oooo......",
-    ".....opPPpo.....",
-    "....opPppppo....",
-    "...oppppppppo...",
-    "..oppp####pppo..",
-    ".oppp######pppo.",
-    "oppp##wwww##pppo",
-    "odpp##wwww##ppdo",
-    ".odpp######ppdo.",
-    "..odpp####ppdo..",
-    "...odppppppdo...",
-    "....oddddddo....",
-    ".....oddddo.....",
-    "......oooo......",
-  ],
-];
-function monster(n, p, P, d) {
-  let a = sprites[n],
-    pal = { o: ink, "#": ink, p, P, d, w: "#fff897" };
-  return image(a[0].length, a.length, () =>
-    a.forEach((row, y) =>
-      [...row].forEach((v, x) => {
-        if (pal[v]) box(x, y, 1, 1, pal[v]);
-      }),
-    ),
-  );
-}
-const mobs = [
-  monster(0, "#fc497e", "#ffabc1", "#af235e"),
-  monster(1, "#b172f5", "#f5bcff", "#652eac"),
-  monster(2, "#ff833d", "#ffe176", "#c54b35"),
-  monster(3, "#71cee2", "#cbffff", "#3477c4"),
-  image(52, 44, () => {
-    for (let i = -1; i <= 1; i += 2)
-      for (let j = 0; j < 3; j++)
-        for (let k = 0; k < 16; k++) {
-          let x = 26 + i * (5 + j * 6 + k * 0.46),
-            y = 23 + sin(k * 0.32 + j * 1.3) * 5 + k * 0.85;
-          pxCircle(x, y, 4, ink);
-          pxCircle(x, y, 3, "#b03069");
-          box(x - 1, y - 2, 2, 2, "#ff9384");
+  // 岩礁与海草分簇分布，保持场地中心易于观察。
+  for (let row = 0; row < 3; row++)
+    for (let col = 0; col < 3; col++) {
+      const x = 110 + col * 258 + rand() * 70,
+        y = row * 237 + 124 + rand() * 90;
+      const kind = (row + col * 2) % 4;
+      c.save();
+      c.translate(x, y);
+      c.globalAlpha = 0.78;
+      if (kind === 2) {
+        c.rotate(rand() * 1.3 - 0.7);
+        for (let i = 0; i < 6; i++) {
+          let rad = 13 + rand() * 7;
+          ring(i * 11 - 27, 0, rad, "#35707c66", 3, 0.45);
+          ring(i * 11 - 27, 0, rad, "#34727d50", 3, -0.42);
         }
-    panel(8, 3, 36, 26, ink, null, 6);
-    panel(10, 5, 32, 22, "#df285a", null, 5);
-    panel(14, 4, 24, 6, "#ff5374");
-    box(18, 5, 7, 2, "#ffb292");
-    panel(12, 13, 28, 10, ink, null, 3);
-    for (let i of [-1, 1]) {
-      box(23 + i * 7, 16, 6, 5, yellow);
-      box(24 + i * 6, 16, 4, 3, white);
-      for (let j = 0; j < 8; j++) box(25 + i * j, 13 + j * 0.5, 2, 2, ink);
-    }
-    panel(21, 24, 10, 9, ink, null, 3);
-    box(23, 25, 6, 5, "#ff9938");
-  }),
-];
-const sky = image(320, 180, () => {
-  let r = seed(884),
-    g = c.createLinearGradient(0, 0, 0, 135);
-  ["#10143e", "#383276", "#a45392", "#ff9575"].forEach((col, i) => g.addColorStop(i / 3, col));
-  box(0, 0, 320, 180, g);
-  for (let i = 0; i < 154; i++) {
-    let x = r() * 320,
-      y = r() * 94;
-    box(x, y, 1, 1, "#dad9ff99");
-    if (i % 16 == 0) star(x, y, "#ffffeb");
-  }
-  glow(242, 55, 84, "#ff9655aa");
-  pxCircle(242, 55, 39, "#fff1af");
-  pxCircle(242, 55, 36, "#fff6cd");
-  for (let i = 0; i < 16; i++) {
-    let x = 242 + r() * 54 - 27,
-      y = 54 + r() * 44 - 22;
-    pxCircle(x, y, round(r() * 4), "#ffe9af");
-  }
-  for (let i = 0; i < 31; i++) {
-    let x = r() * 345,
-      y = 34 + r() * 49;
-    box(x - 22, y, r() * 45, 1, "#ffb8be88");
-    box(x, y - 2, r() * 19, 3, "#ffaca688");
-  }
-  for (let j = 0; j < 2; j++) {
-    let color = j ? "#342654" : "#774478";
-    for (let x = 0; x < 320; ) {
-      let w = 4 + floor(r() * 12),
-        y = round(75 + r() * 29 + j * 10);
-      box(x, y, w, 129 - y, color);
-      box(x + 2, y - 3, w / 2, 4, color);
-      if (r() < 0.4) {
-        box(x + 3, y - 11, 1, 14, color);
-        box(x + 3, y - 11, 1, 1, pink);
+        line(-38, -16, 39, -16, "#3c6d7e66", 5);
+      } else {
+        for (let i = 0; i < 16; i++) {
+          let xx = rand() * 124 - 62,
+            yy = rand() * 42 - 21,
+            w = 3 + floor(rand() * 17);
+          oval(xx, yy, w, ceil(w * 0.57), "#071832");
+          oval(xx - 1, yy - 4, w - 2, ceil(w * 0.44), i % 2 ? "#113954" : "#1d435f");
+        }
+        for (let j = 0; j < 4; j++) {
+          let xx = rand() * 105 - 55,
+            yy = rand() * 24 - 6;
+          if (j === 1 || kind === 0) kelp(xx, yy, 18 + rand() * 59, j % 2 ? "#0f6074" : "#0a4956");
+          else
+            coral(
+              xx,
+              yy,
+              9 + rand() * 19,
+              kind === 3 ? "#515095" : "#864572",
+              kind === 3 ? "#6788d1" : "#cf79a4",
+              rand,
+            );
+        }
       }
-      for (let u = x + 2; u < x + w - 1; u += 3)
-        for (let v = y + 3; v < 121; v += 4)
-          if (r() < 0.46) box(u, v, 1, 2, r() < 0.6 ? "#ffb880" : "#fe6d8b");
-      x += w + 1;
+      c.restore();
     }
-  }
-  for (let X of [173, 304]) {
-    box(X, 65, 4, 57, "#231d45");
-    box(X - 3, 75, 10, 3, "#231d45");
-    box(X + 1, 54, 1, 13, ink);
-    box(X + 1, 53, 1, 2, pink);
-    for (let i = -54; i <= 54; i++) {
-      let y = 65 + round(37 * (1 - (1 - abs(i) / 54) ** 3));
-      box(X + i, y, 1, 2, "#251d42");
-      if (i % 6 == 0) box(X + i, y, 1, 112 - y, "#241b4255");
-    }
-  }
-  box(0, 111, 320, 3, "#231d45");
-  box(0, 122, 320, 58, "#273063");
-  for (let i = 0; i < 570; i++) {
-    let x = r() * 320,
-      y = r() * 50 + 122;
-    box(x, y, r() * 10, 1, abs(x - 240) < r() * 45 ? "#ff859d" : "#63569d");
-  }
-  for (let x = 185; x < 320; x += 22) {
-    box(x, 116, 3, 28, ink);
-    box(x, 116, 3, 2, "#7193b8");
-  }
-  box(184, 117, 136, 2, ink);
-  box(184, 127, 136, 1, ink);
-  box(168, 141, 160, 39, ink);
-  box(168, 141, 160, 2, "#89c8d7");
-  box(168, 143, 160, 4, "#51628b");
-  box(168, 147, 160, 4, "#292d56");
-  for (let i = 170; i < 320; i += 18) {
-    box(i, 143, 1, 7, ink);
-    box(i, 154, 15, 23, "#171e41");
-    box(i + 2, 155, 12, 1, "#343761");
-  }
-  for (let i = 0; i < 6; i++) {
-    box(183 + i * 4, 151, 2, 1, mint);
-    box(273 + i * 4, 151, 2, 1, mint);
-  }
-  g = c.createLinearGradient(0, 0, 210, 0);
-  g.addColorStop(0, "#080e28");
-  g.addColorStop(0.52, "#0b0d2bf5");
-  g.addColorStop(1, "#110e3000");
-  box(0, 0, 211, 180, g);
-});
-const floorArt = image(512, 512, () => {
-  let r = seed(512);
-  box(0, 0, 512, 512, "#10172d");
-  for (let i = 0; i < 8; i++)
-    for (let j = 0; j < 8; j++) {
-      let x = i * 64,
-        y = j * 64;
-      box(x + 1, y + 1, 62, 62, ["#17213c", "#19223e", "#17203a"][floor(r() * 3)]);
-      box(x + 2, y + 1, 60, 2, "#202b48");
-      if (r() < 0.16) {
-        box(x + 10, y + 10, 44, 44, "#10182f");
-        for (let k = 0; k < 5; k++) box(x + 14, y + 14 + 8 * k, 36, 4, "#222c46");
+  for (let i = 0; i < 19; i++) {
+    let x = 23 + rand() * 713,
+      y = 25 + rand() * 713;
+    if (i % 3 === 0) {
+      c.save();
+      c.translate(x, y);
+      c.rotate(i);
+      for (let j = 0; j < 5; j++) {
+        c.rotate(T / 5);
+        poly("#98659b73", [-4, 0], [0, -14], [4, 0]);
       }
-      if (r() < 0.24)
-        for (let k = 0; k < 8; k++) box(x + 10 + r() * 34, y + 10 + r() * 40, 6, 3, "#243253");
-      if (i % 4 === 0 && j % 4 === 0) {
-        star(x + 31, y + 31, "#3a4760", 3);
-        box(x + 31, y + 31, 3, 3, "#6c7e91");
-      }
-    }
-  for (let i = 0; i < 16; i++) {
-    let x = r() * 480,
-      y = r() * 480;
-    for (let j = 0; j < 5; j++) {
-      let a = x + r() * 26;
-      box(a, y, 3, -4 - r() * 8, "#225064");
-      box(a, y - 7, 3, 3, "#28747c");
+      disk(0, 0, 3, "#cb829e85");
+      c.restore();
+    } else {
+      for (let k = 0; k < 5; k++)
+        oval(x + rand() * 25, y + rand() * 17, 1 + floor(rand() * 5), 2, "#4068866f");
     }
   }
 });
-const light = image(640, 640, () => glow(320, 320, 320, "#00aedb16"));
+const light = image(640, 640, () => glow(320, 320, 320, "#00bfc230"));
+function water() {
+  for (let i = 0; i < 44; i++) {
+    let x = ((((i * 711 - p.x * 0.6 + sin(time + i) * 9) % 1340) + 1340) % 1340) - 30,
+      y = ((((i * 157 - p.y * 0.6 - time * (10 + (i % 17))) % 780) + 780) % 780) - 30;
+    ring(x, y, 2 + (i % 6), "#77e9ff40", 1.4);
+    box(x - 2, y - 2, 2, 1, "#dcffff77");
+  }
+}

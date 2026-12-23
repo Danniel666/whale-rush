@@ -15,10 +15,7 @@ let c = ctx,
   stick = null,
   muted = false,
   ac,
-  record = { kill: 0, time: 0, wins: 0 };
-try {
-  Object.assign(record, JSON.parse(localStorage.nightPelican1 || "{}"));
-} catch {}
+  record;
 const ink = "#0a0d26",
   mint = "#58ffda",
   yellow = "#ffdc58",
@@ -48,7 +45,7 @@ function ring(x, y, r, col, w = 2, f = 1) {
   c.strokeStyle = col;
   c.lineWidth = w;
   c.beginPath();
-  c.arc(x, y, r, -PI / 2, T * f - PI / 2);
+  c.arc(x, y, r, -PI / 2, T * f - PI / 2, f < 0);
   c.stroke();
 }
 function text(s, x, y, n, col = white, align = "center", weight = 800, mono = false) {

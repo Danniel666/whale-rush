@@ -113,16 +113,15 @@ document.addEventListener("visibilitychange", () => {
   syncAudio();
 });
 function testButton() {
-  let active = previewing(),
-    hot = button(440, 408, 200, 76, testSound);
-  panel(440, 413, 200, 76, ink);
-  panel(440, 408, 200, 76, hot ? "#23425b" : "#101e3d", mint);
+  const active = previewing(),
+    hot = button(435, 448, 200, 78, testSound);
+  panel(435, 448, 200, 78, hot ? "#224b66" : "#0b203c", mint);
   text(
     active ? (blocked && ac?.state !== "running" ? "重试声音" : "正在试听") : "试听声音",
-    540,
-    446,
-    26,
+    535,
+    487,
+    25,
     mint,
   );
-  if (active) box(449, 478, (182 * (previewEnd - performance.now())) / 5000, 4, mint);
+  if (active) box(444, 519, (182 * (previewEnd - performance.now())) / 5000, 4, mint);
 }

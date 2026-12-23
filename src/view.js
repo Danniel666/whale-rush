@@ -24,8 +24,13 @@ function arena() {
     Y = round(360 - p.y + shake * (random() - 0.5));
   c.save();
   c.translate(X, Y);
-  for (let x = floor(-X / 512) * 512; x < 1280 - X; x += 512)
-    for (let y = floor(-Y / 512) * 512; y < 720 - Y; y += 512) stamp(floorArt, x, y);
+  const tile = floorArt.width;
+  for (let x = floor(-X / tile) * tile; x < 1280 - X; x += tile)
+    for (let y = floor(-Y / tile) * tile; y < 720 - Y; y += tile) stamp(floorArt, x, y);
+  c.save();
+  c.translate(-X, -Y);
+  water();
+  c.restore();
   stamp(light, p.x - 320, p.y - 320);
   for (let d of drops) {
     let { x, y, k } = d;
@@ -42,30 +47,7 @@ function arena() {
       box(x - 3, y - 4, 4, 5, white);
     }
   }
-  for (let m of foes) {
-    let { x, y, r, k } = m;
-    y += sin(time * 6 + m.id) * 3;
-    box(x - r, y + r * 0.78, r * 2, 6, "#06091a92");
-    if (m.flash > 0) c.globalAlpha = 0.53;
-    stamp(mobs[k], x - r * 1.2, y - r, 2.4 * r, 2 * r);
-    c.globalAlpha = 1;
-    if (k === 4) {
-      for (let i = -1; i <= 1; i++) {
-        box(x + i * 19 - 7, y - 79 + (i ? 6 : 0), 14, 21, yellow);
-      }
-      box(x - 26, y - 63, 52, 10, yellow);
-      box(x - 4, y - 65, 9, 8, pink);
-      pointer(m, pink);
-    }
-    if (k === 3 && m.cd < 0.55) {
-      ring(x, y, r + 5, pink);
-      if (tier() >= 3)
-        for (let i = -1; i <= 1; i++) {
-          let a = atan2(p.y - m.y, p.x - m.x) + i * 0.36;
-          line(x + cos(a) * 25, y + sin(a) * 25, x + cos(a) * 53, y + sin(a) * 53, "#ff8799cc", 3);
-        }
-    }
-  }
+  for (const m of foes) drawFoe(m);
   for (let b of shots) {
     line(b.x, b.y, b.x - b.vx * 0.036, b.y - b.vy * 0.036, "#ffb739", 8);
     line(b.x, b.y, b.x - b.vx * 0.025, b.y - b.vy * 0.025, "#fffbc2", 4);
@@ -117,7 +99,7 @@ function arena() {
   }
   panel(25, 23, 284, 77, "#0c122b", "#36496a");
   text("LV." + level, 43, 47, 21, mint, "left", 900, true);
-  text("潮汐 " + tier(), 148, 47, 17, yellow);
+  text(current().name + "·" + tier(), 146, 47, 17, current().color);
   text(ceil(p.hp) + " / " + p.max, 290, 47, 20, white, "right", 800, true);
   bar(41, 63, 252, 16, p.hp / p.max, pink);
   bar(41, 83, 252, 8, xp / need, mint);
@@ -125,17 +107,17 @@ function arena() {
   text(timer(time), 640, 45, 32, white, "center", 900, true);
   text(
     boss
-      ? "巨兽来袭"
+      ? kings[boss.kind].name + "  ·  " + ceil((100 * boss.hp) / boss.max) + "%"
       : (conquered ? "无尽模式  ·  " : "") + "巨兽倒计时  " + timer(ceil(nextBoss - time)),
     640,
     70,
-    14,
-    boss ? pink : sub,
+    boss ? 19 : 16,
+    boss ? kings[boss.kind].color : sub,
   );
   panel(touch ? 792 : 855, 26, touch ? 170 : 203, 45, "#0c122b", "#36496a");
   stamp(mobs[0], touch ? 802 : 871, 36, 30, 25);
   text("击杀   " + kills, touch ? 842 : 918, 49, 20, white, "left");
-  if (boss) bar(437, 98, 406, 15, boss.hp / boss.max, pink);
+  if (boss) bar(437, 98, 406, 15, boss.hp / boss.max, kings[boss.kind].color);
   if (mode === "play") tools();
   let i = 0;
   up.forEach((n, j) => {
@@ -175,21 +157,21 @@ function arena() {
   }
   if (alertTime > 0 || time < 4) {
     let s = alertTime > 0 ? alert : "移动躲避怪物，拾取绿色晶体升级";
-    panel(427, 567, 426, 44, ink);
-    text(s, 640, 589, 19, yellow);
+    panel(396, 563, 488, 52, ink);
+    text(s, 640, 589, 22, yellow);
   }
 }
 function overlay() {
   box(0, 0, 1280, 720, "#060a1fdf");
   if (mode === "choose") {
     text(
-      level % 5 === 0
+      level % current().step === 0
         ? "第 " + tier() + " 次涨潮   ·   怪物强化"
-        : "LV. " + level + "    /    下次涨潮 LV. " + (tier() * 5 + 5),
+        : "LV. " + level + "    /    下次涨潮 LV. " + (tier() + 1) * current().step,
       640,
       76,
       23,
-      level % 5 === 0 ? yellow : mint,
+      level % current().step === 0 ? yellow : mint,
       "center",
       700,
       true,
@@ -242,7 +224,7 @@ function overlay() {
     700,
     true,
   );
-  text(paused ? "暂歇片刻" : won ? "港口守住了！" : "本次挑战结束", 640, 244, 43, white);
+  text(paused ? "暂歇片刻" : won ? "珊瑚礁守住了！" : "本次挑战结束", 640, 244, 43, white);
   text(timer(time) + "      /      击杀 " + kills + "      /      LV." + level, 640, 318, 23, mint);
   text(
     paused
@@ -281,7 +263,8 @@ function resume() {
 function render() {
   buttons = [];
   c.imageSmoothingEnabled = false;
-  if (mode === "menu") menu();
+  if (mode === "scores") scoreBoard();
+  else if (mode === "menu") menu();
   else {
     arena();
     if (mode !== "play") overlay();

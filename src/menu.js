@@ -80,60 +80,84 @@ function tools() {
 }
 function menu() {
   stamp(sky, 0, 0, 1280, 720);
-  skins();
-  for (let i = 0; i < 24; i++) {
-    let x = (i * 317 + clock * 23) % 1300,
-      y = 698 - ((i * 53 + clock * 34) % 360);
-    box(x, y, 5, 5, i % 3 ? yellow : pink);
+  for (let i = 0; i < 32; i++) {
+    let x = 684 + ((i * 377) % 570) + 8 * sin(clock + i),
+      y = 714 - ((i * 83 + clock * (21 + (i % 13))) % 600);
+    ring(x, y, 2 + (i % 7), "#9cf7ff7f", 1.5);
   }
-  for (let i = 0; i < 4; i++) {
-    let x = 730 + i * 144 + (i === 2 ? 144 : i === 3 ? -70 : 0) + sin(clock + i) * 19,
-      y = 242 + cos(clock * 2 + i) * 17 - 120 * (i % 2);
-    stamp(mobs[1], x - 25, y, 52, 32);
+  for (let [x, y, k] of [
+    [726, 269, 0],
+    [1189, 335, 7],
+    [798, 112, 1],
+    [1145, 602, 3],
+  ]) {
+    stamp(animated[k][floor(clock * 2) % 2], x - 34, y + 9 * sin(clock * 2 + x), 68, 56);
   }
-  glow(957, 565, 136, "#60ffec66");
-  box(843, 559, 224, 10, ink);
-  whale(975, 397, 414, false, clock);
-
-  box(88, 111, 32, 6, mint);
-  text("W H A L E   R U S H", 138, 114, 18, mint, "left", 700, true);
+  glow(959, 557, 194, "#60ffec66");
   c.save();
-  c.translate(82, 224);
+  c.translate(950, 566);
+  c.scale(1, 0.16);
+  ring(0, 0, 155, mint, 5);
+  ring(0, 0, 135, "#94faff", 2);
+  for (let i = 0; i < 10; i++)
+    disk(155 * cos(clock + (i * T) / 10), 155 * sin(clock + (i * T) / 10), 6, white);
+  c.restore();
+  whale(965, 379, 390, false, clock);
+  box(80, 69, 36, 6, mint);
+  text("W H A L E   R U S H", 132, 72, 21, mint, "left", 700, true);
+  c.save();
+  c.translate(74, 164);
   c.transform(1, 0, -0.09, 1, 0, 0);
   for (let i = 0; i < 4; i++) {
     let s = "胖鲸破潮"[i];
-    for (let j = 11; j >= 0; j -= 1)
+    for (let j = 11; j >= 0; j--)
       text(
         s,
-        i * 125,
+        i * 128,
         j,
         124,
-        j > 6 ? ink : j ? (i < 2 ? "#287d94" : "#a55239") : i < 2 ? white : yellow,
+        j > 6 ? ink : j ? (i < 2 ? "#247d94" : "#96562e") : i < 2 ? white : yellow,
         "left",
         1000,
       );
   }
   c.restore();
-  text("每升 5 级怪物变强，3 分钟后迎战巨兽。", 91, 340, 24, "#d4def6", "left", 600);
-  btn(91, 408, 324, 76, "迎战怪潮", start);
+  text("守住珊瑚礁，3 分钟后迎战深海首领", 82, 274, 24, "#d2f5ff", "left");
+  difficulties.forEach(({ name, step, color }, i) => {
+    let x = 82 + i * 190,
+      y = 321,
+      active = selected === i;
+    let hot = button(x, y, 174, 90, () => selectMode(i));
+    panel(x, y, 174, 90, active ? color : hot ? "#22496b" : "#0b203c", active ? color : "#426583");
+    text(name, x + 87, y + 29, 28, active ? ink : white);
+    text("每 " + step + " 级涨潮", x + 87, y + 64, 19, active ? "#172949" : sub);
+  });
+  btn(82, 448, 338, 78, "迎战怪潮", start);
   testButton();
   text(
-    "最高击杀   " + record.kill + "      /      通关   " + record.wins + " 次",
-    94,
-    538,
-    19,
+    "最高击杀 " + record.kill + "   ·   通关 " + record.wins + " 次",
+    82,
+    578,
+    22,
+    white,
+    "left",
+  );
+  let over = button(435, 550, 200, 60, () => {
+    mode = "scores";
+    noticeUntil = 0;
+  });
+  panel(435, 550, 200, 60, over ? "#25476a" : "#0a203c", "#38647e");
+  text("战绩与备份", 535, 580, 22, mint);
+  text(
+    touch
+      ? "拖动移动    ·    右手冲刺    ·    自动攻击"
+      : "WASD / 方向键移动    ·    空格冲刺    ·    自动攻击",
+    82,
+    655,
+    touch ? 24 : 20,
     sub,
     "left",
   );
-  panel(82, 613, 612, 57, "#111a37", "#34446a");
-  text(
-    touch
-      ? "拖动移动     ·     右手冲刺     ·     自动攻击"
-      : "WASD / 方向键移动     ·     空格冲刺     ·     自动攻击",
-    388,
-    641,
-    touch ? 25 : 20,
-    white,
-  );
+  if (!localOK && !dbOK) text("无法自动保存，请手动导出战绩", 82, 696, 19, pink, "left");
   tools();
 }

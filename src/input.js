@@ -56,7 +56,9 @@ window.onkeydown = (e) => {
   if (["Space", "ArrowDown", "ArrowUp", "Enter"].includes(k)) e.preventDefault();
   if (e.repeat) return;
   sound();
-  if (k === "Escape" || k === "KeyP") pause();
+  if (mode === "scores" && (k === "Escape" || k === "Enter")) mode = "menu";
+  else if (mode === "menu" && /^(Digit|Numpad)[123]$/.test(k)) selectMode(+k.slice(-1) - 1);
+  else if (k === "Escape" || k === "KeyP") pause();
   else if (k === "Enter") resume();
   else if (k === "Space") dash();
   else if (k === "KeyM") toggleSound();

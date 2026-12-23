@@ -10,7 +10,7 @@ const result = read("index.html")
     () => "<style>" + read("src/style.css") + "</style>",
   )
   .replace(
-    /<script src="(src\/\w+.js)"><\/script>/g,
+    /<script src="(src\/\w+\.js)(?:\?v=[\d.]+)?"><\/script>/g,
     (_, name) => "<script>" + read(name).replace("assets/tide.mp3", audio) + "</script>",
   );
 if (result.includes("<script src=") || !result.includes(audio)) throw Error("Incomplete bundle");
