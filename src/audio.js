@@ -114,14 +114,17 @@ document.addEventListener("visibilitychange", () => {
 });
 function testButton() {
   const active = previewing(),
-    hot = button(435, 448, 200, 78, testSound);
-  panel(435, 448, 200, 78, hot ? "#224b66" : "#0b203c", mint);
+    x = touch ? 926 : 998,
+    y = touch ? 20 : 26,
+    h = touch ? 74 : 44;
+  const hot = button(x, y, 126, h, testSound);
+  panel(x, y, 126, h, hot ? "#224b66" : "#0e1530", "#526186");
   text(
     active ? (blocked && ac?.state !== "running" ? "重试声音" : "正在试听") : "试听声音",
-    535,
-    487,
-    25,
-    mint,
+    x + 63,
+    y + h / 2,
+    touch ? 23 : 20,
+    active ? mint : white,
   );
-  if (active) box(444, 519, (182 * (previewEnd - performance.now())) / 5000, 4, mint);
+  if (active) box(x + 6, y + h - 4, (114 * (previewEnd - performance.now())) / 5000, 3, mint);
 }

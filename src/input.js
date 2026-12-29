@@ -18,6 +18,7 @@ function pt(e) {
   return { x: ((e.clientX - r.left) * 1280) / r.width, y: ((e.clientY - r.top) * 720) / r.height };
 }
 cv.onpointerdown = (e) => {
+  if (e.button > 0) return;
   sound();
   mouse = pt(e);
   let b = buttons.find((b) => hit(b.x, b.y, b.w, b.h));
@@ -26,7 +27,7 @@ cv.onpointerdown = (e) => {
     render();
     return;
   }
-  if (mode === "play" && !stick) {
+  if (mode === "play" && !stick && !guideOpen) {
     cv.setPointerCapture(e.pointerId);
     let anchor = touch && hypot(mouse.x - 158, mouse.y - 528) < 88 ? { x: 158, y: 528 } : mouse;
     stick = { ...anchor, id: e.pointerId, dx: 0, dy: 0 };
@@ -35,6 +36,7 @@ cv.onpointerdown = (e) => {
 };
 cv.onpointermove = (e) => {
   mouse = pt(e);
+  redrawUI = true;
   if (stick && stick.id === e.pointerId) {
     let x = mouse.x - stick.x,
       y = mouse.y - stick.y,
@@ -56,13 +58,21 @@ window.onkeydown = (e) => {
   if (["Space", "ArrowDown", "ArrowUp", "Enter"].includes(k)) e.preventDefault();
   if (e.repeat) return;
   sound();
-  if (mode === "scores" && (k === "Escape" || k === "Enter")) mode = "menu";
+  if (guideOpen) {
+    if (["KeyG", "Escape", "Enter", "KeyP"].includes(k)) toggleGuide();
+    else if (/^(Digit|Numpad)[1234]$/.test(k)) trackRecipe(+k.slice(-1) - 1);
+    else if (k === "KeyM") toggleSound();
+  } else if (mode === "scores" && (k === "Escape" || k === "Enter")) mode = "menu";
   else if (mode === "menu" && /^(Digit|Numpad)[123]$/.test(k)) selectMode(+k.slice(-1) - 1);
   else if (k === "Escape" || k === "KeyP") pause();
   else if (k === "Enter") resume();
   else if (k === "Space") dash();
   else if (k === "KeyM") toggleSound();
+  else if (k === "KeyG") toggleGuide();
+  else if (k === "KeyR") reroll();
   else if (mode === "choose" && /^(Digit|Numpad)[123]$/.test(k)) pick(+k.slice(-1) - 1);
+  else return;
+  render();
 };
 window.onkeyup = (e) => {
   keys[e.code] = false;
@@ -72,7 +82,13 @@ window.onblur = () => {
   stick = null;
   if (mode === "play") pause();
 };
-let last = 0;
+// 静止的暂停、图鉴和选卡页不必每帧重画海底和所有敌人。
+let last = 0,
+  drawnMode,
+  redrawUI = true;
+document.addEventListener("fullscreenchange", () => {
+  redrawUI = true;
+});
 function frame(now) {
   syncAudio();
   let dt = min(0.075, (now - last) / 1000);
@@ -83,7 +99,11 @@ function frame(now) {
     tick(t);
     dt -= t;
   }
-  render();
+  if (redrawUI || drawnMode !== mode || (!guideOpen && ["play", "menu", "scores"].includes(mode))) {
+    render();
+    drawnMode = mode;
+    redrawUI = false;
+  }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

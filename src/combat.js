@@ -77,6 +77,7 @@ function start() {
   need = 5;
   rolls = 3;
   up = skills.map(() => 0);
+  resetResonance();
   foes = [];
   drops = [];
   shots = [];
@@ -96,15 +97,25 @@ function msg(s) {
   alert = s;
   alertTime = 2.1;
 }
+function readDirection() {
+  const x = stick
+    ? stick.dx
+    : Number(!!(keys.KeyD || keys.ArrowRight)) - Number(!!(keys.KeyA || keys.ArrowLeft));
+  const y = stick
+    ? stick.dy
+    : Number(!!(keys.KeyS || keys.ArrowDown)) - Number(!!(keys.KeyW || keys.ArrowUp));
+  const length = hypot(x, y);
+  if (length <= 0.15) return false;
+  dir = [x / length, y / length];
+  return true;
+}
 function dash() {
   if (mode !== "play" || p.cd > 0) return;
-  if (stick) {
-    let d = hypot(stick.dx, stick.dy);
-    if (d > 0.15) dir = [stick.dx / d, stick.dy / d];
-  }
+  readDirection();
   p.cd = 2.3 - 0.2 * up[7];
   p.dash = 0.17;
-  p.ifr = 0.32;
+  p.dashParticles = 0;
+  p.ifr = max(p.ifr, 0.32);
   p.dx = dir[0];
   p.dy = dir[1];
   tone(600, 0.2, "sawtooth", 0.045, 60);
@@ -117,19 +128,27 @@ function pause() {
     stick = null;
   } else if (mode === "paused") mode = "play";
 }
-function roll() {
-  let bag = skills.map((_, i) => i).filter((i) => up[i] < skills[i][3]);
-  if (bag.length < 3) {
-    for (let j of [1, 8, 10]) if (!bag.includes(j) && bag.length < 3) bag.push(j);
+function roll(refresh = false) {
+  const bag = availableSkills();
+  if (!bag.length) {
+    p.hp = p.max;
+    msg("技能已满级  ·  生命回满");
+    return;
   }
-  choice = [];
-  while (choice.length < 3 && bag.length)
-    choice.push(bag.splice(floor(random() * bag.length), 1)[0]);
-  if (level <= 3 && !choice.some((i) => [0, 4, 5, 6].includes(i)))
-    choice[0] = [0, 4, 5, 6][floor(random() * 4)];
+  choice = drawSkills(bag, refresh ? choice : []);
   mode = "choose";
-  stick = null;
+  if (autoPick && !refresh) {
+    const j = autoChoice();
+    recentPick = { time, i: choice[j] };
+    pick(j);
+    return;
+  }
   tone(640, 0.32, "triangle", 0.14, 1300);
+}
+function reroll() {
+  if (mode !== "choose" || !rolls || availableSkills().length <= 3) return;
+  rolls--;
+  roll(true);
 }
 function pick(j) {
   if (mode !== "choose" || choice[j] == null) return;
@@ -141,6 +160,7 @@ function pick(j) {
   }
   if (i === 5) bolt = 0;
   if (i === 6) wave = 0;
+  activateResonance();
   mode = "play";
   tone(770, 0.12, "triangle", 0.1, 1200);
 }
@@ -202,8 +222,9 @@ function hitSound() {
   const t = ac.currentTime,
     b = ac.createBuffer(1, floor(ac.sampleRate * 0.095), ac.sampleRate),
     data = b.getChannelData(0);
+  const noise = seed(193);
   for (let i = 0; i < data.length; i++)
-    data[i] = (random() * 2 - 1) * (1 - i / data.length) ** 3 * 0.32;
+    data[i] = (noise() * 2 - 1) * (1 - i / data.length) ** 3 * 0.32;
   let src = ac.createBufferSource(),
     filter = ac.createBiquadFilter();
   src.buffer = b;
@@ -265,7 +286,8 @@ function tick(dt) {
   shake = max(0, shake - dt * 44);
   p.cd -= dt;
   p.ifr -= dt;
-  p.dash -= dt;
+  const dashTime = min(dt, p.dash);
+  p.dash -= dashTime;
   p.hp = min(p.max, p.hp + dt * up[10]);
   if (blocked && bg.paused && !muted) {
     music -= dt;
@@ -274,20 +296,20 @@ function tick(dt) {
       tone([440, 659, 523, 392, 494, 392, 330, 392][floor(time * 4) % 8], 0.21, "triangle", 0.045);
     }
   }
-  let x = Number(!!(keys.KeyD || keys.ArrowRight)) - Number(!!(keys.KeyA || keys.ArrowLeft)),
-    y = Number(!!(keys.KeyS || keys.ArrowDown)) - Number(!!(keys.KeyW || keys.ArrowUp));
-  if (stick) {
-    x = stick.dx;
-    y = stick.dy;
+  p.moving = readDirection();
+  if (dashTime > 0) {
+    p.x += dashTime * p.dx * 920;
+    p.y += dashTime * p.dy * 920;
+    p.dashParticles += dashTime * 180;
+    const count = floor(p.dashParticles);
+    p.dashParticles -= count;
+    particle(p.x, p.y, mint, count);
+    if (p.dash <= 0 && active[3]) startVortex();
   }
-  let l = hypot(x, y);
-  p.moving = l > 0.15;
-  if (p.moving) dir = [x / l, y / l];
-  if (p.moving || p.dash > 0) {
-    let v = p.dash > 0 ? 920 : 201 * (1 + 0.12 * up[7]);
-    p.x += dt * (p.dash > 0 ? p.dx : dir[0]) * v;
-    p.y += dt * (p.dash > 0 ? p.dy : dir[1]) * v;
-    if (p.dash > 0) particle(p.x, p.y, mint, 3);
+  if (p.moving && dt > dashTime) {
+    const distance = (dt - dashTime) * 201 * (1 + 0.12 * up[7]);
+    p.x += dir[0] * distance;
+    p.y += dir[1] * distance;
   }
   spawn -= dt;
   if (time >= nextBoss && !boss) {
@@ -313,30 +335,11 @@ function tick(dt) {
     if (foes.length < 210) enemy(a, min(680 / abs(cos(a)), 410 / abs(sin(a))), k);
   }
   for (const m of foes) swim(m, dt);
-  for (let i = 0; i < foes.length; i++)
-    for (let j = i + 1; j < foes.length; j++) {
-      let a = foes[i],
-        b = foes[j],
-        x = a.x - b.x,
-        y = a.y - b.y,
-        r = (a.r + b.r) * 0.82;
-      if (abs(x) > r || abs(y) > r) continue;
-      let d = hypot(x, y) || 1;
-      if (d < r) {
-        let f = ((r - d) * 0.45) / d;
-        if (a.k !== 4) {
-          a.x += x * f;
-          a.y += y * f;
-        }
-        if (b.k !== 4) {
-          b.x -= x * f;
-          b.y -= y * f;
-        }
-      }
-    }
-  fire -= dt;
-  bolt -= dt;
-  wave -= dt;
+  separateFoes(foes);
+  if (vortex) tickVortex();
+  fire = max(0, fire) - dt;
+  bolt = up[5] ? max(0, bolt) - dt : 0;
+  wave = up[6] ? max(0, wave) - dt : 0;
   if (fire <= 0) {
     let m = nearest(p.x, p.y);
     if (m) {
@@ -347,7 +350,7 @@ function tick(dt) {
         let b = a + (j - up[0] / 2) * 0.082;
         shots.push({ x: p.x, y: p.y + 3, vx: cos(b) * 745, vy: sin(b) * 745, t: 1.16, hit: [] });
       }
-      fire = 0.285 / (1 + 0.24 * up[2]);
+      fire += 0.285 / (1 + 0.24 * up[2]);
       tone(490, 0.07, "triangle", 0.045, 95);
     }
   }
@@ -363,14 +366,16 @@ function tick(dt) {
       a = m;
     }
     if (seen.length) {
-      bolt = 1.5;
+      if (active[1]) strikeStorm(seen[0]);
+      bolt += 1.5;
       tone(1100, 0.18, "sawtooth", 0.025, 160);
     }
   }
   if (up[6] && wave <= 0) {
     let r = 142 + up[6] * 23;
-    wave = 2.8 - up[6] * 0.16;
+    wave += 2.8 - up[6] * 0.16;
     fx.push({ x: p.x, y: p.y, r, t: 0.38 });
+    if (active[2]) breakBarrage(r);
     for (let m of foes)
       if (d2(m, p) < r * r) {
         damage(m, 22 + up[6] * 9);
@@ -386,6 +391,7 @@ function tick(dt) {
     for (let m of foes)
       if ((m.last || 0) < time && d2(m, b) < (m.r + 16) ** 2) {
         damage(m, 23 + up[4] * 3);
+        if (active[2] && m.k !== 4) m.chill = time + 1.4;
         m.last = time + 0.18;
       }
   }
@@ -396,6 +402,7 @@ function tick(dt) {
     for (let m of foes)
       if (m.hp > 0 && d2(b, m) < (m.r + 7) ** 2 && !b.hit.includes(m)) {
         damage(m, 17);
+        if (active[0] && !b.hit.length) ricochet(m);
         b.hit.push(m);
         if (b.hit.length > up[3]) {
           b.t = 0;
@@ -423,30 +430,39 @@ function tick(dt) {
     }
   }
   fx = fx.filter((b) => b.t > 0).slice(-500);
+  let pickupTone = 0;
+  const pickupRange = (110 + up[9] * 60) ** 2;
   for (let d of drops) {
-    let l = sqrt(d2(d, p));
-    if (l < 24) {
+    const distanceSquared = d2(d, p);
+    if (distanceSquared < 24 ** 2) {
       d.used = true;
       xp += d.n * (1 + up[9] * 0.1);
       if (d.k === 1) {
+        const before = ceil(p.hp);
         p.hp = min(p.max, p.hp + 25);
-        msg("生命恢复 +25");
+        if (ceil(p.hp) > before) msg("生命恢复 +" + (ceil(p.hp) - before));
       }
       if (d.k === 2) {
         for (let e of drops) e.pull = true;
         msg("全场吸取");
       }
-      tone(d.k ? 840 : 1150, 0.06, "sine", 0.018, 1450);
-    } else if (d.pull || l < 110 + up[9] * 60) {
+      pickupTone = d.k ? 840 : pickupTone || 1150;
+    } else if (d.pull || distanceSquared < pickupRange) {
       d.pull = true;
+      const l = sqrt(distanceSquared);
       let f = min(1, (dt * max(550, l * 3)) / l);
       d.x += (p.x - d.x) * f;
       d.y += (p.y - d.y) * f;
     }
   }
-  drops = drops.filter((d) => !d.used).slice(-1300);
+  if (pickupTone) {
+    tone(pickupTone, 0.06, "sine", 0.018, 1450);
+    drops = drops.filter((d) => !d.used);
+  }
+  if (drops.length > 1300) drops.splice(0, drops.length - 1300);
   if (p.hp <= 0) {
     mode = "dead";
+    stick = null;
     save(true);
     tone(250, 0.8, "triangle", 0.22, 48);
   } else if (bonus) {
@@ -456,6 +472,7 @@ function tick(dt) {
       record.wins++;
       save(true);
       mode = "win";
+      stick = null;
       tone(290, 0.8, "triangle", 0.25, 1200);
     } else {
       msg("巨兽倒下 · 生命回满");
@@ -469,6 +486,6 @@ function tick(dt) {
     need = 4 + floor(level * 3.25);
     roll();
   }
-  if (mode === "choose" || floor(time) !== floor(time - dt) || kills > record.kill)
-    save(mode === "choose");
+  // 连续击杀期间按秒合并战绩写入，切页、暂停和结算仍立即保存。
+  if (mode === "choose" || floor(time) !== floor(time - dt)) save(mode === "choose");
 }

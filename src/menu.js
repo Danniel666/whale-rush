@@ -105,6 +105,8 @@ function menu() {
   whale(965, 379, 390, false, clock);
   box(80, 69, 36, 6, mint);
   text("W H A L E   R U S H", 132, 72, 21, mint, "left", 700, true);
+  box(384, 63, 2, 18, "#587a9a");
+  text("2.4   潮汐共鸣", 409, 72, 20, "#a7e8fa", "left");
   c.save();
   c.translate(74, 164);
   c.transform(1, 0, -0.09, 1, 0, 0);
@@ -118,7 +120,7 @@ function menu() {
         124,
         j > 6 ? ink : j ? (i < 2 ? "#247d94" : "#96562e") : i < 2 ? white : yellow,
         "left",
-        1000,
+        900,
       );
   }
   c.restore();
@@ -133,6 +135,18 @@ function menu() {
     text("每 " + step + " 级涨潮", x + 87, y + 64, 19, active ? "#172949" : sub);
   });
   btn(82, 448, 338, 78, "迎战怪潮", start);
+  const reading = button(435, 448, 200, 78, toggleGuide);
+  panel(435, 454, 200, 78, ink);
+  panel(435, 448, 200, 78, reading ? "#16465f" : "#0d2542", mint);
+  skillIcon(targetRecipe >= 0 ? 11 + targetRecipe : 13, 472, 486, 52);
+  text("共鸣图鉴", 558, 487, 24, mint);
+  if (autoPick || targetRecipe >= 0) {
+    const title =
+      (autoPick ? "自动选卡" : "已追踪") +
+      (targetRecipe >= 0 ? "  ·  " + recipes[targetRecipe].name : "");
+    panel(811, 617, 297, 48, ink, "#38647e");
+    text(title, 959, 642, 21, mint);
+  }
   testButton();
   text(
     "最高击杀 " + record.kill + "   ·   通关 " + record.wins + " 次",

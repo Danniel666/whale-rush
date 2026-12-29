@@ -45,7 +45,8 @@ function ring(x, y, r, col, w = 2, f = 1) {
   c.strokeStyle = col;
   c.lineWidth = w;
   c.beginPath();
-  c.arc(x, y, r, -PI / 2, T * f - PI / 2, f < 0);
+  if (f >= 1) c.arc(x, y, r, 0, T);
+  else c.arc(x, y, r, -PI / 2, T * f - PI / 2, f < 0);
   c.stroke();
 }
 function text(s, x, y, n, col = white, align = "center", weight = 800, mono = false) {

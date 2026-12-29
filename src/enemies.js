@@ -140,6 +140,7 @@ function swim(m, dt) {
     m.attack++;
     m.cd = m.kind === 3 ? 0.61 : m.kind === 1 ? 1.72 : big ? 1.52 : m.k === 8 ? 5.1 : 3.2;
   }
+  if (m.chill > time && m.rush <= 0) v *= 0.48;
   m.x += cos(a) * v * dt;
   m.y += sin(a) * v * dt;
   if (hypot(m.x - p.x, m.y - p.y) < m.r + 14) hurt(fauna[m.k][3]);
@@ -177,6 +178,10 @@ function drawFoe(m) {
   if (big) {
     glow(x, y, r * 1.85, kings[m.kind].color + "66");
     ring(x, y, r + 8, kings[m.kind].color + "99", 2);
+  }
+  if (m.chill > time) {
+    ring(x, y, r + 4, "#74eaffaa", 2);
+    star(x - r, y - r + 3, "#dcfaff", 2);
   }
   c.globalAlpha = m.flash > 0 ? 0.55 : 1;
   const w = r * (big ? 3.1 : 2.94);
